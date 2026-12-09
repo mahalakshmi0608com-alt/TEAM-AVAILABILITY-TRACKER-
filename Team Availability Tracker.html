@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team Availability Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom smooth transitions for toggle switches and cards */
+        .toggle-track {
+            transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .toggle-thumb {
+            transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .member-card {
+            transition: all 0.25s ease;
+        }
+        @keyframes pulse-subtle {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .animate-pending {
+            animation: pulse-subtle 1.2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+    <!-- Top Navigation & Developer Controls -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <!-- Brand & Title -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                        <i data-lucide="users" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Team Availability Tracker</h1>
+                        <p class="text-xs sm:text-sm text-slate-500 flex items-center gap-1.5">
+                            <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                            <span id="db-status-text">Connecting to database...</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Action Toolbar: Simulate Error & View Source/README -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <!-- Simulate Server Error Toggle -->
+                    <label for="simulate-error-toggle" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 cursor-pointer select-none transition-colors text-xs sm:text-sm font-medium text-slate-700">
+                        <input type="checkbox" id="simulate-error-toggle" class="sr-only peer">
+                        <div class="relative w-9 h-5 bg-slate-300 rounded-full peer-checked:bg-rose-500 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                        <span class="flex items-center gap-1">
+                            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-rose-500"></i>
+                            Simulate Server Error
+                        </span>
+                    </label>
+
+                    <!-- Reset Seed Data Button -->
+                    <button id="reset-seed-btn" type="button" title="Reset sample team data" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition-colors shadow-xs">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Reset</span>
+                    </button>
+
+                    <!-- View Full-Stack Source & README Modal Trigger -->
+                    <button id="open-docs-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium transition-colors shadow-xs">
+                        <i data-lucide="code-2" class="w-4 h-4"></i>
+                        <span>Full-Stack Source & README</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard Container -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        
+        <!-- Dismissible Error Banner / Toast Area -->
+        <div id="error-banner-container" class="hidden mb-6" role="alert" aria-live="assertive">
+            <div class="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-start justify-between gap-3 shadow-sm">
+                <div class="flex items-start gap-3">
+                    <div class="p-1.5 bg-rose-100 text-rose-600 rounded-lg shrink-0 mt-0.5">
+                        <i data-lucide="x-circle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-semibold text-rose-900" id="error-title">Server Update Failed (HTTP 500)</h3>
+                        <p class="text-sm text-rose-700 mt-0.5" id="error-message">Unable to save availability status. Reverted toggle to last confirmed state.</p>
+                    </div>
+                </div>
+                <button id="dismiss-error-btn" type="button" class="p-1.5 rounded-lg text-rose-500 hover:bg-rose-100 hover:text-rose-700 transition-colors" aria-label="Dismiss error">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Summary Metric Header Banner -->
+        <section aria-label="Availability Summary" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 mb-6 sm:mb-8 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="user-check" class="w-6 h-6 sm:w-7 sm:h-7"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Team Status</p>
+                    <h2 id="availability-summary-heading" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">
+                        Loading members...
+                    </h2>
+                </div>
+            </div>
+
+            <!-- Filter & Progress Indicator -->
+            <div class="flex flex-col sm:items-end gap-2">
+                <div class="flex items-center gap-2 text-xs font-medium text-slate-500">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Available
+                    </span>
+                    <span>•</span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> Unavailable
+                    </span>
+                </div>
+                <div class="w-full sm:w-48 h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
+                    <div id="availability-progress-bar" class="h-full bg-emerald-500 transition-all duration-300 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Team Members Grid -->
+        <section aria-label="Team Members">
+            <div id="members-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                <!-- Skeleton Loaders on Initial Fetch -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 animate-pulse">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-12 h-12 rounded-full bg-slate-200"></div>
+                        <div class="space-y-2 flex-1">
+                            <div class="h-4 bg-slate-200 rounded w-2/3"></div>
+                            <div class="h-3 bg-slate-200 rounded w-1/2"></div>
+                        </div>
+                    </div>
+                    <div class="h-10 bg-slate-100 rounded-xl"></div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 animate-pulse">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-12 h-12 rounded-full bg-slate-200"></div>
+                        <div class="space-y-2 flex-1">
+                            <div class="h-4 bg-slate-200 rounded w-2/3"></div>
+                            <div class="h-3 bg-slate-200 rounded w-1/2"></div>
+                        </div>
+                    </div>
+                    <div class="h-10 bg-slate-100 rounded-xl"></div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 animate-pulse">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-12 h-12 rounded-full bg-slate-200"></div>
+                        <div class="space-y-2 flex-1">
+                            <div class="h-4 bg-slate-200 rounded w-2/3"></div>
+                            <div class="h-3 bg-slate-200 rounded w-1/2"></div>
+                        </div>
+                    </div>
+                    <div class="h-10 bg-slate-100 rounded-xl"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Full-Stack Source & README Modal -->
+    <div id="docs-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <!-- Modal Header -->
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-slate-900 text-white rounded-lg">
+                        <i data-lucide="folder-git-2" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 id="modal-title" class="text-base sm:text-lg font-bold text-slate-900">GitHub Repository Bundle & README</h3>
+                        <p class="text-xs text-slate-500">Complete Express + SQLite backend, frontend, and setup guide</p>
+                    </div>
+                </div>
+                <button id="close-docs-btn" type="button" class="p-2 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-800 transition-colors" aria-label="Close modal">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Modal Tabs -->
+            <div class="px-5 pt-3 border-b border-slate-200 bg-white flex gap-2 overflow-x-auto">
+                <button type="button" data-tab="readme" class="doc-tab px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 whitespace-nowrap">
+                    README.md
+                </button>
+                <button type="button" data-tab="server" class="doc-tab px-3.5 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                    server.js (Node/Express + SQLite)
+                </button>
+                <button type="button" data-tab="package" class="doc-tab px-3.5 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                    package.json
+                </button>
+            </div>
+
+            <!-- Modal Body (Code Viewer) -->
+            <div class="flex-1 overflow-y-auto p-5 bg-slate-950 text-slate-100 relative">
+                <button id="copy-code-btn" type="button" class="sticky top-0 float-right inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition-colors shadow-sm">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    <span id="copy-btn-label">Copy File</span>
+                </button>
+                <pre id="doc-content-area" class="font-mono text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words pr-2"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Logic & Persistent Storage Layer -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, getDocs, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 1. SEED DATA (6 Sample Team Members)
+        // =========================================================================
+        const SEED_MEMBERS = [
+            { id: 1, name: "Aarav Patel", role: "Lead Backend Engineer", available: true },
+            { id: 2, name: "Maya Lin", role: "Product Designer", available: true },
+            { id: 3, name: "Liam O'Connor", role: "Frontend Architect", available: false },
+            { id: 4, name: "Sofia Rodriguez", role: "DevOps & SRE", available: true },
+            { id: 5, name: "Marcus Vance", role: "QA Automation Lead", available: false },
+            { id: 6, name: "Priya Nair", role: "Engineering Manager", available: true }
+        ];
+
+        // =========================================================================
+        // 2. PERSISTENT STORAGE & BACKEND API SIMULATION LAYER
+        //    Supports Firestore (when configured) + IndexedDB fallback for reliable
+        //    persistence across page refreshes in any environment.
+        // =========================================================================
+        class TeamDatabaseService {
+            constructor() {
+                this.useFirestore = false;
+                this.db = null;
+                this.appId = typeof __app_id !== 'undefined' ? __app_id : 'team-availability-tracker';
+                this.simulateError = false;
+                this.latencyMs = 320; // Realistic API roundtrip latency
+            }
+
+            async init() {
+                try {
+                    if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                        const firebaseConfig = JSON.parse(__firebase_config);
+                        const app = initializeApp(firebaseConfig);
+                        const auth = getAuth(app);
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                        this.db = getFirestore(app);
+                        this.useFirestore = true;
+                        this._updateDbIndicator("Connected to Cloud DB (Firestore)", true);
+                    } else {
+                        await this._initIndexedDB();
+                        this._updateDbIndicator("Connected to Persistent DB (IndexedDB)", true);
+                    }
+                } catch (err) {
+                    console.warn("Falling back to IndexedDB persistence:", err);
+                    await this._initIndexedDB();
+                    this._updateDbIndicator("Connected to Local DB (IndexedDB)", true);
+                }
+
+                // Ensure seed data exists if database is empty
+                await this._seedIfEmpty();
+            }
+
+            _updateDbIndicator(text, ok) {
+                const dot = document.getElementById('db-status-dot');
+                const label = document.getElementById('db-status-text');
+                if (dot) dot.className = `w-2 h-2 rounded-full inline-block ${ok ? 'bg-emerald-500' : 'bg-amber-500'}`;
+                if (label) label.textContent = text;
+            }
+
+            // IndexedDB helper for zero-config browser persistence across refreshes
+            _initIndexedDB() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open('TeamAvailabilityDB', 1);
+                    request.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains('members')) {
+                            db.createObjectStore('members', { keyPath: 'id' });
+                        }
+                    };
+                    request.onsuccess = (e) => {
+                        this.idb = e.target.result;
+                        resolve();
+                    };
+                    request.onerror = (e) => reject(e.target.error);
+                });
+            }
+
+            async _seedIfEmpty() {
+                const current = await this._readAllRaw();
+                if (current.length === 0) {
+                    for (const member of SEED_MEMBERS) {
+                        await this._writeMemberRaw(member);
+                    }
+                }
+            }
+
+            async resetToSeed() {
+                await this._simulateNetwork();
+                for (const member of SEED_MEMBERS) {
+                    await this._writeMemberRaw({ ...member });
+                }
+                return this.getMembers();
+            }
+
+            async _readAllRaw() {
+                if (this.useFirestore) {
+                    const colRef = collection(this.db, 'artifacts', this.appId, 'public', 'data', 'members');
+                    const snap = await getDocs(colRef);
+                    const list = [];
+                    snap.forEach(docSnap => list.push(docSnap.data()));
+                    return list.sort((a, b) => a.id - b.id);
+                } else {
+                    return new Promise((resolve, reject) => {
+                        const tx = this.idb.transaction('members', 'readonly');
+                        const store = tx.objectStore('members');
+                        const req = store.getAll();
+                        req.onsuccess = () => resolve(req.result.sort((a, b) => a.id - b.id));
+                        req.onerror = () => reject(req.error);
+                    });
+                }
+            }
+
+            async _writeMemberRaw(member) {
+                if (this.useFirestore) {
+                    const docRef = doc(this.db, 'artifacts', this.appId, 'public', 'data', 'members', String(member.id));
+                    await setDoc(docRef, member);
+                } else {
+                    return new Promise((resolve, reject) => {
+                        const tx = this.idb.transaction('members', 'readwrite');
+                        const store = tx.objectStore('members');
+                        const req = store.put(member);
+                        req.onsuccess = () => resolve(member);
+                        req.onerror = () => reject(req.error);
+                    });
+                }
+            }
+
+            _simulateNetwork() {
+                return new Promise((resolve, reject) => {
+                    setTimeout(() => {
+                        if (this.simulateError) {
+                            reject(new Error("Simulated 500 Internal Server Error: Database write rejected by server."));
+                        } else {
+                            resolve();
+                        }
+                    }, this.latencyMs);
+                });
+            }
+
+            // GET /members
+            async getMembers() {
+                await this._simulateNetwork();
+                return await this._readAllRaw();
+            }
+
+            // PATCH /members/:id
+            async patchMemberAvailability(id, available) {
+                await this._simulateNetwork();
+                const all = await this._readAllRaw();
+                const target = all.find(m => m.id === id);
+                if (!target) {
+                    throw new Error(`Member with id ${id} not found (404).`);
+                }
+                const updated = { ...target, available: Boolean(available) };
+                await this._writeMemberRaw(updated);
+                return updated;
+            }
+        }
+
+        // =========================================================================
+        // 3. STATE MANAGEMENT & UI RENDERER
+        // =========================================================================
+        const api = new TeamDatabaseService();
+        let membersState = [];
+        const pendingIds = new Set(); // Tracks member IDs currently awaiting server confirmation
+
+        // DOM Elements
+        const membersGridEl = document.getElementById('members-grid');
+        const summaryHeadingEl = document.getElementById('availability-summary-heading');
+        const progressBarEl = document.getElementById('availability-progress-bar');
+        const errorBannerContainer = document.getElementById('error-banner-container');
+        const errorTitleEl = document.getElementById('error-title');
+        const errorMessageEl = document.getElementById('error-message');
+        const dismissErrorBtn = document.getElementById('dismiss-error-btn');
+        const simulateErrorToggle = document.getElementById('simulate-error-toggle');
+        const resetSeedBtn = document.getElementById('reset-seed-btn');
+
+        function getInitials(name) {
+            return name
+                .split(' ')
+                .map(part => part[0])
+                .join('')
+                .toUpperCase()
+                .slice(0, 2);
+        }
+
+        function showError(title, message) {
+            errorTitleEl.textContent = title;
+            errorMessageEl.textContent = message;
+            errorBannerContainer.classList.remove('hidden');
+        }
+
+        function hideError() {
+            errorBannerContainer.classList.add('hidden');
+        }
+
+        /**
+         * Updates the top availability summary counter and progress bar.
+         * Strictly computes from confirmed `membersState` so it always matches cards.
+         */
+        function updateSummaryCounter() {
+            const total = membersState.length;
+            const availableCount = membersState.filter(m => m.available).length;
+            const percentage = total > 0 ? Math.round((availableCount / total) * 100) : 0;
+
+            summaryHeadingEl.innerHTML = `
+                <span class="text-emerald-600">${availableCount}</span> 
+                <span class="text-slate-400 font-normal">of</span> 
+                <span>${total}</span> 
+                <span class="text-lg sm:text-2xl font-semibold text-slate-700">Members Available</span>
+            `;
+            progressBarEl.style.width = `${percentage}%`;
+        }
+
+        /**
+         * Renders all team member cards based on confirmed state + pending request flags.
+         */
+        function renderMembers() {
+            updateSummaryCounter();
+
+            if (membersState.length === 0) {
+                membersGridEl.innerHTML = `
+                    <div class="col-span-full text-center py-12 bg-white rounded-2xl border border-slate-200">
+                        <p class="text-slate-500">No team members found.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            membersGridEl.innerHTML = membersState.map(member => {
+                const isAvailable = member.available;
+                const isPending = pendingIds.has(member.id);
+
+                // Card theme classes: Green when available, Grey when not
+                const cardClasses = isAvailable
+                    ? 'bg-emerald-50/80 border-emerald-300 shadow-xs hover:border-emerald-400'
+                    : 'bg-slate-100/90 border-slate-300/90 shadow-xs hover:border-slate-400';
+
+                const avatarClasses = isAvailable
+                    ? 'bg-emerald-600 text-white ring-4 ring-emerald-100'
+                    : 'bg-slate-500 text-white ring-4 ring-slate-200';
+
+                const badgeClasses = isAvailable
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                    : 'bg-slate-200 text-slate-700 border-slate-300';
+
+                const statusText = isPending
+                    ? 'Saving...'
+                    : (isAvailable ? 'Available' : 'Unavailable');
+
+                const statusDotColor = isPending
+                    ? 'bg-amber-500 animate-ping'
+                    : (isAvailable ? 'bg-emerald-500' : 'bg-slate-500');
+
+                // Visual state of toggle:
+                // During pending request, show the requested target state visually on the switch,
+                // while keeping the card background & top counter on the confirmed state until server responds!
+                const visualToggleChecked = isPending ? !isAvailable : isAvailable;
+
+                return `
+                    <article 
+                        data-member-id="${member.id}"
+                        class="member-card rounded-2xl border-2 p-5 flex flex-col justify-between gap-5 ${cardClasses} ${isPending ? 'animate-pending' : ''}"
+                    >
+                        <!-- Member Info Header -->
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <div class="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm shrink-0 transition-colors ${avatarClasses}">
+                                    ${getInitials(member.name)}
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="font-bold text-base text-slate-900 truncate">${member.name}</h3>
+                                    <p class="text-xs sm:text-sm text-slate-600 truncate">${member.role}</p>
+                                </div>
+                            </div>
+
+                            <!-- Status Pill -->
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 transition-colors ${badgeClasses}">
+                                <span class="w-1.5 h-1.5 rounded-full ${statusDotColor}"></span>
+                                ${statusText}
+                            </span>
+                        </div>
+
+                        <!-- Card Footer: Interactive Toggle Control -->
+                        <div class="pt-3 border-t ${isAvailable ? 'border-emerald-200/70' : 'border-slate-200'} flex items-center justify-between">
+                            <span class="text-xs font-medium ${isAvailable ? 'text-emerald-900' : 'text-slate-600'}">
+                                ${isPending ? 'Confirming with server...' : (isAvailable ? 'Active & taking tasks' : 'Offline / Away')}
+                            </span>
+
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked="${visualToggleChecked}"
+                                aria-label="Toggle availability for ${member.name}"
+                                ${isPending ? 'disabled' : ''}
+                                data-toggle-id="${member.id}"
+                                class="toggle-btn relative inline-flex h-8 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-wait ${visualToggleChecked ? 'bg-emerald-600' : 'bg-slate-400'}"
+                            >
+                                <span class="sr-only">Toggle availability</span>
+                                <span
+                                    class="toggle-thumb pointer-events-none inline-block h-7 w-7 transform rounded-full bg-white shadow-md ring-0 flex items-center justify-center ${visualToggleChecked ? 'translate-x-6' : 'translate-x-0'}"
+                                >
+                                    ${isPending 
+                                        ? '<svg class="animate-spin h-3.5 w-3.5 text-slate-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>' 
+                                        : ''}
+                                </span>
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            // Attach click listeners to toggle buttons
+            document.querySelectorAll('.toggle-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = Number(btn.getAttribute('data-toggle-id'));
+                    handleToggleMember(id);
+                });
+            });
+        }
+
+        /**
+         * Handles clicking a member's toggle switch:
+         * 1. Marks member ID as pending and re-renders toggle switch visually in pending state
+         *    (Card color and top count remain unchanged until server confirms).
+         * 2. Calls PATCH /members/:id.
+         * 3. On success: commits new state, removes pending flag, updates card color & top count.
+         * 4. On failure: removes pending flag (reverts toggle switch back), keeps card color & top count intact, shows error banner.
+         */
+        async function handleToggleMember(id) {
+            if (pendingIds.has(id)) return;
+
+            const memberIndex = membersState.findIndex(m => m.id === id);
+            if (memberIndex === -1) return;
+
+            const currentMember = membersState[memberIndex];
+            const desiredAvailability = !currentMember.available;
+
+            // Clear any previous error banner on new attempt
+            hideError();
+
+            // Set pending state (toggle moves visually, card stays in confirmed state)
+            pendingIds.add(id);
+            renderMembers();
+
+            try {
+                // Send PATCH /members/:id request
+                const confirmedMember = await api.patchMemberAvailability(id, desiredAvailability);
+                
+                // Server confirmed: update canonical state
+                membersState[memberIndex] = confirmedMember;
+            } catch (error) {
+                // Request failed: do NOT update membersState; removing pendingId reverts toggle switch
+                showError(
+                    `Failed to update ${currentMember.name}`,
+                    `${error.message || 'Network error occurred.'} Toggle switch reverted to ${currentMember.available ? 'Available' : 'Unavailable'}.`
+                );
+            } finally {
+                pendingIds.delete(id);
+                renderMembers();
+            }
+        }
+
+        // =========================================================================
+        // 4. EVENT LISTENERS & INITIALIZATION
+        // =========================================================================
+        simulateErrorToggle.addEventListener('change', (e) => {
+            api.simulateError = e.target.checked;
+            if (!e.target.checked) hideError();
+        });
+
+        dismissErrorBtn.addEventListener('click', hideError);
+
+        resetSeedBtn.addEventListener('click', async () => {
+            hideError();
+            const wasSimulatingError = api.simulateError;
+            api.simulateError = false;
+            simulateErrorToggle.checked = false;
+
+            resetSeedBtn.disabled = true;
+            try {
+                membersState = await api.resetToSeed();
+                renderMembers();
+            } catch (err) {
+                showError("Reset Failed", err.message);
+            } finally {
+                resetSeedBtn.disabled = false;
+                api.simulateError = wasSimulatingError;
+                simulateErrorToggle.checked = wasSimulatingError;
+            }
+        });
+
+        // =========================================================================
+        // 5. FULL-STACK SOURCE & README VIEWER MODAL LOGIC
+        // =========================================================================
+        const DOC_FILES = {
+            readme: `# Team Availability Tracker
+
+A full-stack dashboard to monitor and toggle team member availability in real time, backed by persistent database storage and pessimistic UI confirmation.
+
+## Features
+- **Live Availability Counter:** Always synchronized with confirmed database states.
+- **Pessimistic UI Updates & Rollback:** Card colors and counts update only after \`PATCH /members/:id\` succeeds. Failed requests automatically revert the toggle switch and alert the user.
+- **Responsive Mobile & Desktop Layout:** Adapts cleanly from single-column phone screens to a 3-column desktop grid.
+- **Persistent Database:** Stores member records (\`id\`, \`name\`, \`role\`, \`available\`) so state persists across page reloads.
+
+## Tech Stack
+- **Frontend:** HTML5, Tailwind CSS, Vanilla JavaScript
+- **Backend:** Node.js, Express
+- **Database:** SQLite (\`better-sqlite3\`)
+
+## Setup & Run Steps
+
+1. **Clone the repository**
+   \`\`\`bash
+   git clone https://github.com/your-username/team-availability-tracker.git
+   cd team-availability-tracker
+   \`\`\`
+
+2. **Install dependencies**
+   \`\`\`bash
+   npm install
+   \`\`\`
+
+3. **Start the server**
+   \`\`\`bash
+   npm start
+   \`\`\`
+
+4. **Open in browser**
+   Visit \`http://localhost:3000\` on desktop or via your local network IP on a mobile device.
+
+## API Endpoints
+- \`GET /members\` — Returns all team members and their current availability.
+- \`PATCH /members/:id\` — Body: \`{ "available": boolean }\`. Updates availability in the database and returns the updated member record.
+
+## Screenshots
+- **Desktop View:** \`docs/screenshot-desktop.png\`
+- **Mobile View:** \`docs/screenshot-mobile.png\`
+`,
+            server: `const express = require('express');
+const Database = require('better-sqlite3');
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Initialize SQLite Database
+const db = new Database('team.db');
+
+// 1. Create members table & seed 6 sample members if empty
+db.exec(\`
+  CREATE TABLE IF NOT EXISTS members (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    available INTEGER NOT NULL DEFAULT 1
+  )
+\`);
+
+const countRow = db.prepare('SELECT COUNT(*) AS count FROM members').get();
+if (countRow.count === 0) {
+  const insert = db.prepare('INSERT INTO members (name, role, available) VALUES (?, ?, ?)');
+  const seedMembers = [
+    ['Aarav Patel', 'Lead Backend Engineer', 1],
+    ['Maya Lin', 'Product Designer', 1],
+    ["Liam O'Connor", 'Frontend Architect', 0],
+    ['Sofia Rodriguez', 'DevOps & SRE', 1],
+    ['Marcus Vance', 'QA Automation Lead', 0],
+    ['Priya Nair', 'Engineering Manager', 1]
+  ];
+  const insertMany = db.transaction((members) => {
+    for (const m of members) insert.run(...m);
+  });
+  insertMany(seedMembers);
+}
+
+// 2. GET /members - Fetch all members
+app.get('/members', (req, res) => {
+  try {
+    const rows = db.prepare('SELECT id, name, role, available FROM members ORDER BY id ASC').all();
+    const members = rows.map(row => ({
+      ...row,
+      available: Boolean(row.available)
+    }));
+    res.json(members);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to retrieve team members' });
+  }
+});
+
+// 3. PATCH /members/:id - Update member availability
+app.patch('/members/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const { available } = req.body;
+
+  if (typeof available !== 'boolean') {
+    return res.status(400).json({ error: '"available" must be a boolean' });
+  }
+
+  try {
+    const info = db.prepare('UPDATE members SET available = ? WHERE id = ?').run(available ? 1 : 0, id);
+    if (info.changes === 0) {
+      return res.status(404).json({ error: 'Member not found' });
+    }
+    const updated = db.prepare('SELECT id, name, role, available FROM members WHERE id = ?').get(id);
+    res.json({
+      ...updated,
+      available: Boolean(updated.available)
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Database update failed' });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(\`Team Availability Tracker running at http://localhost:\${PORT}\`);
+});`,
+            package: `{
+  "name": "team-availability-tracker",
+  "version": "1.0.0",
+  "description": "Full-stack team availability tracker dashboard with persistent SQLite database",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.0.0",
+    "express": "^4.19.2"
+  }
+}`
+        };
+
+        const docsModal = document.getElementById('docs-modal');
+        const openDocsBtn = document.getElementById('open-docs-btn');
+        const closeDocsBtn = document.getElementById('close-docs-btn');
+        const docContentArea = document.getElementById('doc-content-area');
+        const copyCodeBtn = document.getElementById('copy-code-btn');
+        const copyBtnLabel = document.getElementById('copy-btn-label');
+        const docTabs = document.querySelectorAll('.doc-tab');
+        let activeTab = 'readme';
+
+        function renderDocTab(tabKey) {
+            activeTab = tabKey;
+            docContentArea.textContent = DOC_FILES[tabKey];
+            docTabs.forEach(tab => {
+                const isSelected = tab.getAttribute('data-tab') === tabKey;
+                tab.className = isSelected
+                    ? 'doc-tab px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-emerald-600 text-emerald-700 whitespace-nowrap'
+                    : 'doc-tab px-3.5 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap';
+            });
+        }
+
+        openDocsBtn.addEventListener('click', () => {
+            renderDocTab(activeTab);
+            docsModal.classList.remove('hidden');
+        });
+
+        closeDocsBtn.addEventListener('click', () => {
+            docsModal.classList.add('hidden');
+        });
+
+        docsModal.addEventListener('click', (e) => {
+            if (e.target === docsModal) docsModal.classList.add('hidden');
+        });
+
+        docTabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                renderDocTab(tab.getAttribute('data-tab'));
+            });
+        });
+
+        copyCodeBtn.addEventListener('click', () => {
+            const textarea = document.createElement('textarea');
+            textarea.value = DOC_FILES[activeTab];
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+
+            copyBtnLabel.textContent = 'Copied!';
+            setTimeout(() => {
+                copyBtnLabel.textContent = 'Copy File';
+            }, 1800);
+        });
+
+        // Boot Application
+        window.addEventListener('DOMContentLoaded', async () => {
+            lucide.createIcons();
+            try {
+                await api.init();
+                membersState = await api.getMembers();
+                renderMembers();
+            } catch (err) {
+                showError("Initialization Error", "Could not load team members from database.");
+            }
+        });
+    </script>
+</body>
+</html>
